@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Fanto Radio - Venezuela Pro</title>
+    <style>
+        :root { 
+            --bg: #050505; 
+            --panel: rgba(15, 15, 15, 0.98); 
+            --neon: #00d1ff; 
+            --text: #ffffff;
+        }
+        
+        body { 
+            margin: 0; 
+            background: var(--bg); 
+            color: var(--text); 
+            font-family: 'Segoe UI', Roboto, sans-serif; 
+            display: flex; 
+            height: 100vh; 
+            overflow: hidden; 
+        }
+
+        #menu-toggle {
+            position: absolute;
+            top: 25px;
+            left: 25px;
+            z-index: 60;
+            background: rgba(0, 0, 0, 0.8);
+            border: 1px solid var(--neon);
+            color: var(--neon);
+            padding: 12px 20px;
+            border-radius: 5px;
+            cursor: pointer;
+            font-weight: bold;
+            text-transform: uppercase;
+            backdrop-filter: blur(10px);
+            transition: 0.3s;
+        }
+
+        #menu-toggle:hover {
+            box-shadow: 0 0 20px var(--neon);
+            background: var(--neon);
+            color: #000;
+        }
+
+        #sidebar { 
+            position: absolute;
+            top: 0;
+            left: -320px; 
+            width: 300px; 
+            height: 100%;
+            background: var(--panel); 
+            backdrop-filter: blur(15px); 
+            display: flex; 
+            flex-direction: column; 
+            border-right: 1px solid var(--neon); 
+            z-index: 50;
+            transition: left 0.4s cubic-bezier(0.25, 0.8, 0.25, 1);
+        }
+
+        #sidebar.open { left: 0; }
+
+        .header { padding: 90px 20px 20px 20px; border-bottom: 1px solid #333; }
+        
+        #search { 
+            width: 100%; padding: 12px; border-radius: 4px; border: 1px solid #444; 
+            background: #111; color: white; box-sizing: border-box; outline: none;
+        }
+
+        #station-list { flex-grow: 1; overflow-y: auto; padding: 15px; }
+        
+        .station-item { 
+            padding: 15px; margin-bottom: 10px; background: rgba(30, 30, 30, 0.5); 
+            cursor: pointer; border-radius: 6px; font-size: 14px;
+            transition: 0.3s; border: 1px solid transparent;
+        }
+        .station-item:hover { border-color: var(--neon); color: var(--neon); background: #222; }
+        .station-item.active { background: #222; border-left: 5px solid var(--neon); font-weight: bold; }
+
+        #radio-core { 
+            flex-grow: 1; 
+            display: flex; 
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            text-align: center;
+        }
+
+        .visualizer {
+            width: 200px;
+            height: 200px;
+            border-radius: 50%;
+            border: 4px solid var(--neon);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            margin-bottom: 30px;
+            box-shadow: 0 0 30px rgba(0, 209, 255, 0.2);
+            background: radial-gradient(circle, #111 0%, #000 100%);
+            animation: pulse 2s infinite ease-in-out;
+        }
+
+        @keyframes pulse {
+            0% { transform: scale(1); box-shadow: 0 0 20px rgba(0, 209, 255, 0.2); }
+            50% { transform: scale(1.05); box-shadow: 0 0 40px rgba(0, 209, 255, 0.4); }
+            100% { transform: scale(1); box-shadow: 0 0 20px rgba(0, 209, 255, 0.2); }
+        }
+
+        #current-info h1 { margin: 0; font-size: 1.8rem; color: var(--neon); text-shadow: 0 0 10px var(--neon); }
+        audio { margin-top: 25px; filter: invert(1); width: 80%; max-width: 400px; }
+
+        #status-msg { font-size: 12px; color: #555; margin-top: 10px; }
+    </style>
+</head>
+<body>
+
+<button id="menu-toggle" onclick="toggleMenu()">☰ EMISORAS</button>
+
+<div id="sidebar" class="open">
+    <div class="header">
+        <h2 style="margin: 0 0 15px 0;">Fanto <span style="color: var(--neon);">RADIO</span></h2>
+        <input type="text" id="search" placeholder="Buscar emisora..." onkeyup="filterStations()">
+    </div>
+    <div id="station-list">
+        </div>
+</div>
+
+<div id="radio-core">
+    <div class="visualizer">
+        <div style="font-size: 50px; color: var(--neon);">📻</div>
+    </div>
+    <div id="current-info">
+        <p style="letter-spacing: 2px; opacity: 0.6;">SINTONIZANDO</p>
+        <h1 id="station-name">Seleccione una Emisora</h1>
+    </div>
+    <audio id="audio-player" controls autoplay></audio>
+    <div id="status-msg">Listo para reproducir</div>
+</div>
+
+<script>
+    // LISTA MAESTRA (Blindaje local para asegurar que el menú nunca esté vacío)
+    const LOCAL_STATIONS = [
+        { name: "Union Radio 90.3", url: "http://198.27.112.217:8000/unionradio.mp3" },
+        { name: "La Mega 107.3", url: "http://198.27.112.217:8000/lamega.mp3" },
+        { name: "Exitos 99.1", url: "http://198.27.112.217:8000/exitos.mp3" },
+        { name: "Onda La Superestacion", url: "http://198.27.112.217:8000/onda.mp3" },
+        { name: "Fiesta 106.5", url: "http://173.236.19.90:8040/;" },
+        { name: "Radio Caracas Radio", url: "http://69.175.104.162:8012/;" },
+        { name: "Candela Pura 91.9", url: "http://198.27.112.217:8000/candela.mp3" }
+    ];
+
+    const REMOTE_M3U = 'https://iptv-org.github.io/iptv/countries/ve.m3u';
+    const audio = document.getElementById('audio-player');
+    const sidebar = document.getElementById('sidebar');
+    let allStations = [...LOCAL_STATIONS]; // Iniciamos con las locales
+
+    window.onload = () => {
+        renderStations(allStations);
+        loadRemoteStations();
+    };
+
+    // Intenta cargar más emisoras desde la nube sin borrar las locales
+    async function loadRemoteStations() {
+        try {
+            const response = await fetch(REMOTE_M3U);
+            if (!response.ok) throw new Error('Network error');
+            const data = await response.text();
+            parseM3U(data);
+        } catch (e) {
+            console.log("Usando solo lista local debido a restricciones de red.");
+            document.getElementById('status-msg').innerText = "Modo Local Activo";
+        }
+    }
+
+    function parseM3U(content) {
+        const lines = content.split('\n');
+        let currentName = "";
+        
+        lines.forEach(line => {
+            line = line.trim();
+            if (line.startsWith('#EXTINF:')) {
+                currentName = line.split(',').pop();
+            } else if (line.startsWith('http') && currentName) {
+                // Solo agregar si no existe ya por URL
+                if (!allStations.some(s => s.url === line)) {
+                    allStations.push({ name: currentName, url: line });
+                }
+            }
+        });
+        renderStations(allStations);
+    }
+
+    function renderStations(stations) {
+        const container = document.getElementById('station-list');
+        container.innerHTML = "";
+        
+        if (stations.length === 0) {
+            container.innerHTML = "<p style='text-align:center; color:red;'>No se encontraron emisoras.</p>";
+            return;
+        }
+
+        stations.forEach(st => {
+            const div = document.createElement('div');
+            div.className = 'station-item';
+            div.innerText = st.name;
+            div.onclick = () => {
+                document.querySelectorAll('.station-item').forEach(e => e.classList.remove('active'));
+                div.classList.add('active');
+                playStation(st);
+            };
+            container.appendChild(div);
+        });
+    }
+
+    function playStation(st) {
+        document.getElementById('station-name').innerText = st.name;
+        document.getElementById('status-msg').innerText = "Conectando a stream...";
+        audio.src = st.url;
+        audio.play().catch(e => {
+            document.getElementById('status-msg').innerText = "Error: Stream no disponible";
+        });
+        
+        if(window.innerWidth < 800) toggleMenu();
+    }
+
+    function filterStations() {
+        const query = document.getElementById('search').value.toLowerCase();
+        const filtered = allStations.filter(st => st.name.toLowerCase().includes(query));
+        renderStations(filtered);
+    }
+
+    function toggleMenu() {
+        sidebar.classList.toggle('open');
+    }
+</script>
+
+</body>
+</html>
